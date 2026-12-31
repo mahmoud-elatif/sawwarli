@@ -63,6 +63,17 @@
       <button class="chip-example" data-example="رسمة كرتونية لطفل بيلعب كورة في شارع مصري">رسمة كرتونية</button>
     </div>
 
+    <div class="en-box is-hidden" id="en-box">
+      <div class="en-head">
+        <span class="field-label">البرومبت الإنجليزي اللي فهمناه — عدّله لو فيه حاجة غلط</span>
+        <span class="via-tag" id="via-tag"></span>
+      </div>
+      <textarea id="en-prompt" dir="ltr" rows="3" placeholder="the english prompt"></textarea>
+      <div class="en-actions">
+        <button class="btn-ghost btn-sm" id="btn-retranslate" type="button">ترجم تاني</button>
+      </div>
+    </div>
+
     <div class="controls">
       <div class="control">
         <span class="field-label">المقاس</span>
@@ -148,10 +159,13 @@
       <button class="btn-ghost" id="btn-copy">انسخ البرومبت الإنجليزي</button>
       <button class="btn-ghost" id="btn-feedback">قولنا رأيك</button>
     </div>
-    <details class="prompt-details">
-      <summary>البرومبت اللي اتبعت للموديل</summary>
+    <div class="prompt-details">
+      <div class="pd-head">
+        <span>البرومبت الإنجليزي اللي راح للموديل</span>
+        <button class="link-btn" id="btn-edit-prompt" type="button">عدّله واعمل تاني</button>
+      </div>
       <p id="final-prompt"></p>
-    </details>
+    </div>
   </section>
 
   <!-- ============ HOW ============ -->
@@ -159,7 +173,7 @@
     <h2>بيشتغل إزاي؟</h2>
     <ol>
       <li><span>١</span> تكتب طلبك بالمصري.</li>
-      <li><span>٢</span> نترجمه لإنجليزي ونضيف عليه الستايل اللي اخترته.</li>
+      <li><span>٢</span> نحوّله لبرومبت إنجليزي دقيق، ونوريك هو إيه قبل الصورة عشان تظبطه لو فيه حاجة غلط.</li>
       <li><span>٣</span> الموديل يولّد الصورة، ولو موديل وقع بنجرّب اللي بعده أوتوماتيك.</li>
     </ol>
   </section>

@@ -117,7 +117,16 @@
     el.sizes.querySelectorAll('.seg').forEach(b => b.classList.remove('is-active'));
     btn.classList.add('is-active');
     state.size = btn.dataset.size;
+    applyFrameRatio(state.size);
   });
+
+  const RATIOS = { square: [1, '1/1'], story: [9 / 16, '9/16'], post: [4 / 5, '4/5'] };
+  function applyFrameRatio(sizeKey) {
+    const r = RATIOS[sizeKey] || RATIOS.square;
+    el.frame.style.setProperty('--ratio', r[0]);
+    el.frame.style.setProperty('--ar', r[1]);
+  }
+  applyFrameRatio('square');
 
   function bindChips(container, onPick) {
     container.addEventListener('click', (e) => {

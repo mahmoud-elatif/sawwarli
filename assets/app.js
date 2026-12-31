@@ -297,6 +297,9 @@
     try {
       setStatus(el.editStatus, 'بنفهم الصورة وطلبك…', 'busy');
       const described = await window.Sawwarli.describeImage(state.file);
+      if (!described) {
+        setStatus(el.editStatus, 'مش قادرين نوصف الصورة دلوقتي، فهنولّد نسخة جديدة من طلبك…', 'busy');
+      }
       const { text: english } = await toEnglishPrompt(instruction);
 
       const styleWords = window.Sawwarli.STYLE_WORDS[state.editStyle] || '';

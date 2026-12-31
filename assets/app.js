@@ -1,0 +1,327 @@
+/* ============================================================
+   صوّرلي — واجهة الاستخدام
+   ============================================================ */
+
+(function () {
+  'use strict';
+
+  const { SIZES, toEnglishPrompt, buildFinalPrompt, generateImage } = window.Sawwarli;
+
+  const $ = (sel) => document.querySelector(sel);
+  const el = {
+    tabs: [ $('#tab-generate'), $('#tab-edit') ],
+    panels: { generate: $('#panel-generate'), edit: $('#panel-edit') },
+    prompt: $('#prompt'),
+    counter: $('#counter'),
+    examples: $('#examples'),
+    sizes: $('#sizes'),
+    styles: $('#styles'),
+    editStyles: $('#edit-styles'),
+    btnGenerate: $('#btn-generate'),
+    status: $('#status'),
+    editStatus: $('#edit-status'),
+    dropzone: $('#dropzone'),
+    fileInput: $('#file-input'),
+    dzEmpty: $('#dz-empty'),
+    dzPreview: $('#dz-preview'),
+    previewImg: $('#preview-img'),
+    dzRemove: $('#dz-remove'),
+    editPrompt: $('#edit-prompt'),
+    btnEdit: $('#btn-edit'),
+    result: $('#result'),
+    resultImg: $('#result-img'),
+    frame: $('#frame'),
+    modelTag: $('#model-tag'),
+    finalPrompt: $('#final-prompt'),
+    btnDownload: $('#btn-download'),
+    btnAgain: $('#btn-again'),
+    btnCopy: $('#btn-copy')
+  };
+
+  const state = {
+    size: 'square',
+    style: 'realistic',
+    editStyle: 'keep',
+    file: null,
+    last: null,
+    busy: false,
+    seed: () => Math.floor(Math.random() * 2147483000)
+  };
+
+  /* ---------- helpers ---------- */
+  function setStatus(node, text, kind) {
+    node.className = 'status' + (kind ? ' is-' + kind : '');
+    node.innerHTML = '';
+    if (!text) return;
+    if (kind === 'busy' || kind === undefined) {
+      const dot = document.createElement('span');
+      dot.className = 'dot';
+      node.appendChild(dot);
+    }
+    node.appendChild(document.createTextNode(text));
+  }
+
+  function setBusy(btn, busy) {
+    btn.disabled = busy;
+    btn.classList.toggle('is-busy', busy);
+    const label = btn.querySelector('.btn-label');
+    if (label) label.textContent = busy ? 'لحظة…' : btn.dataset.label;
+  }
+
+  function showResult(blob, modelName, promptText) {
+    if (state.last && state.last.url) URL.revokeObjectURL(state.last.url);
+    const url = URL.createObjectURL(blob);
+    state.last = { blob, url, modelName, promptText };
+    el.resultImg.src = url;
+    el.frame.classList.add('is-ready');
+    el.modelTag.textContent = 'اتعملت بـ ' + modelName;
+    el.finalPrompt.textContent = promptText;
+    el.result.classList.remove('is-hidden');
+    el.result.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function resetResultFrame() {
+    el.frame.classList.remove('is-ready');
+    el.resultImg.removeAttribute('src');
+  }
+
+  /* ---------- tabs ---------- */
+  el.tabs.forEach((tab, i) => {
+    tab.addEventListener('click', () => {
+      el.tabs.forEach(t => { t.classList.remove('is-active'); t.setAttribute('aria-selected', 'false'); });
+      tab.classList.add('is-active');
+      tab.setAttribute('aria-selected', 'true');
+      const key = i === 0 ? 'generate' : 'edit';
+      el.panels.generate.classList.toggle('is-hidden', key !== 'generate');
+      el.panels.edit.classList.toggle('is-hidden', key !== 'edit');
+    });
+  });
+
+  /* ---------- prompt box ---------- */
+  el.prompt.addEventListener('input', () => {
+    el.counter.textContent = el.prompt.value.length + ' / 600';
+  });
+
+  el.examples.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-example]');
+    if (!btn) return;
+    el.prompt.value = btn.dataset.example;
+    el.counter.textContent = el.prompt.value.length + ' / 600';
+    el.prompt.focus();
+  });
+
+  /* ---------- selectors ---------- */
+  el.sizes.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-size]');
+    if (!btn) return;
+    el.sizes.querySelectorAll('.seg').forEach(b => b.classList.remove('is-active'));
+    btn.classList.add('is-active');
+    state.size = btn.dataset.size;
+  });
+
+  function bindChips(container, onPick) {
+    container.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-style]');
+      if (!btn) return;
+      container.querySelectorAll('.chip').forEach(b => b.classList.remove('is-active'));
+      btn.classList.add('is-active');
+      onPick(btn.dataset.style);
+    });
+  }
+  bindChips(el.styles, (v) => { state.style = v; });
+  bindChips(el.editStyles, (v) => { state.editStyle = v; });
+
+  /* ---------- generate ---------- */
+  el.btnGenerate.dataset.label = 'اعمل الصورة';
+  el.btnEdit.dataset.label = 'عدّل الصورة';
+
+  async function runGeneration() {
+    if (state.busy) return;
+    const text = el.prompt.value.trim();
+    if (text.length < 3) {
+      setStatus(el.status, 'اكتب الأول عايز صورة إيه 🙂', 'error');
+      el.prompt.focus();
+      return;
+    }
+
+    state.busy = true;
+    setBusy(el.btnGenerate, true);
+    resetResultFrame();
+
+    try {
+      setStatus(el.status, 'بنترجم برومبتك للإنجليزي…', 'busy');
+      const { text: english, translated, translateFailed } = await toEnglishPrompt(text);
+      if (translated) setStatus(el.status, 'اتترجم. بنولّد الصورة…', 'busy');
+      else if (translateFailed) setStatus(el.status, 'الترجمة وقعت، بنجرّب بالنص زي ما هو…', 'busy');
+
+      const finalPrompt = buildFinalPrompt(english, state.style);
+      const result = await generateImage({
+        prompt: finalPrompt,
+        sizeKey: state.size,
+        styleKey: state.style,
+        seed: state.seed(),
+        onStatus: (msg) => setStatus(el.status, msg, 'busy'),
+        onAttempt: (model, attempts) => {
+          if (attempts.length) setStatus(el.status, 'موديل ' + attempts[attempts.length - 1].model + ' ماجابش نتيجة، بنجرّب ' + model.name + '…', 'busy');
+        }
+      });
+
+      showResult(result.blob, result.model, finalPrompt);
+      setStatus(el.status, 'الصورة جاهزة ✓', 'ok');
+    } catch (err) {
+      console.error(err);
+      const tries = (err.attempts || []).map(a => a.model).join('، ');
+      setStatus(el.status,
+        'مقدرناش نولّد الصورة دلوقتي' + (tries ? ' (جرّبنا: ' + tries + ')' : '') + '. استنى شوية وجرّب تاني.',
+        'error');
+    } finally {
+      state.busy = false;
+      setBusy(el.btnGenerate, false);
+    }
+  }
+
+  el.btnGenerate.addEventListener('click', runGeneration);
+
+  el.btnAgain.addEventListener('click', () => {
+    if (!state.busy) runGeneration();
+  });
+
+  /* ---------- download ---------- */
+  el.btnDownload.addEventListener('click', async () => {
+    if (!state.last) return;
+    const size = SIZES[state.size] || SIZES.square;
+    try {
+      const bmp = await createImageBitmap(state.last.blob);
+      const canvas = document.createElement('canvas');
+      const target = size.out;
+      const scale = Math.min(target.w / bmp.width, target.h / bmp.height);
+      canvas.width = target.w;
+      canvas.height = target.h;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      const dw = Math.round(bmp.width * scale);
+      const dh = Math.round(bmp.height * scale);
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(bmp, Math.round((target.w - dw) / 2), Math.round((target.h - dh) / 2), dw, dh);
+
+      canvas.toBlob((outBlob) => {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(outBlob);
+        a.download = 'sawwarli-' + state.size + '-' + Date.now() + '.png';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      }, 'image/png', 0.95);
+    } catch (e) {
+      // لو المتصفح رفض canvas، نفتح الصورة في تاب جديد للتحميل اليدوي
+      window.open(state.last.url, '_blank');
+    }
+  });
+
+  el.btnCopy.addEventListener('click', async () => {
+    if (!state.last) return;
+    try {
+      await navigator.clipboard.writeText(state.last.promptText);
+      const old = el.btnCopy.textContent;
+      el.btnCopy.textContent = 'اتنسخ ✓';
+      setTimeout(() => { el.btnCopy.textContent = old; }, 1600);
+    } catch (_) { /* ignore */ }
+  });
+
+  /* ---------- upload ---------- */
+  function pickFile(file) {
+    if (!file) return;
+    if (!/^image\//.test(file.type)) {
+      setStatus(el.editStatus, 'الملف ده مش صورة. اختار JPG أو PNG.', 'error');
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      setStatus(el.editStatus, 'الصورة كبيرة (لحد ٨ ميجا).', 'error');
+      return;
+    }
+    state.file = file;
+    el.previewImg.src = URL.createObjectURL(file);
+    el.dzEmpty.classList.add('is-hidden');
+    el.dzPreview.classList.remove('is-hidden');
+    setStatus(el.editStatus, '', '');
+  }
+
+  el.dropzone.addEventListener('click', (e) => {
+    if (e.target === el.dzRemove) return;
+    el.fileInput.click();
+  });
+  el.dropzone.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); el.fileInput.click(); }
+  });
+  el.fileInput.addEventListener('change', () => pickFile(el.fileInput.files[0]));
+  el.dzRemove.addEventListener('click', (e) => {
+    e.stopPropagation();
+    state.file = null;
+    el.fileInput.value = '';
+    el.previewImg.removeAttribute('src');
+    el.dzPreview.classList.add('is-hidden');
+    el.dzEmpty.classList.remove('is-hidden');
+  });
+
+  ['dragenter', 'dragover'].forEach(ev => el.dropzone.addEventListener(ev, (e) => {
+    e.preventDefault(); el.dropzone.classList.add('is-over');
+  }));
+  ['dragleave', 'drop'].forEach(ev => el.dropzone.addEventListener(ev, (e) => {
+    e.preventDefault(); el.dropzone.classList.remove('is-over');
+  }));
+  el.dropzone.addEventListener('drop', (e) => {
+    const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    pickFile(f);
+  });
+
+  /* ---------- edit ---------- */
+  el.btnEdit.addEventListener('click', async () => {
+    if (state.busy) return;
+    if (!state.file) {
+      setStatus(el.editStatus, 'ارفع صورة الأول.', 'error');
+      return;
+    }
+    const instruction = el.editPrompt.value.trim();
+    if (instruction.length < 3) {
+      setStatus(el.editStatus, 'اكتب عايز تعمل إيه في الصورة.', 'error');
+      el.editPrompt.focus();
+      return;
+    }
+
+    state.busy = true;
+    setBusy(el.btnEdit, true);
+    resetResultFrame();
+
+    try {
+      setStatus(el.editStatus, 'بنفهم الصورة وطلبك…', 'busy');
+      const described = await window.Sawwarli.describeImage(state.file);
+      const { text: english } = await toEnglishPrompt(instruction);
+
+      const styleWords = window.Sawwarli.STYLE_WORDS[state.editStyle] || '';
+      const base = [english, styleWords].filter(Boolean).join(', ');
+      const finalPrompt = described
+        ? base + '. The scene: ' + described + '. Same main subject, reimagined, highly detailed, no text, no watermark'
+        : base + ', photo reimagined, highly detailed, no text, no watermark';
+
+      const result = await generateImage({
+        prompt: finalPrompt,
+        sizeKey: state.size,
+        styleKey: state.editStyle,
+        seed: state.seed(),
+        onStatus: (msg) => setStatus(el.editStatus, msg, 'busy')
+      });
+
+      showResult(result.blob, result.model, finalPrompt);
+      setStatus(el.editStatus, 'الصورة الجديدة جاهزة ✓', 'ok');
+    } catch (err) {
+      console.error(err);
+      setStatus(el.editStatus, 'مقدرناش نعدّل الصورة دلوقتي. جرّب تاني بعد شوية.', 'error');
+    } finally {
+      state.busy = false;
+      setBusy(el.btnEdit, false);
+    }
+  });
+
+})();

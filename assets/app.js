@@ -35,7 +35,12 @@
     finalPrompt: $('#final-prompt'),
     btnDownload: $('#btn-download'),
     btnAgain: $('#btn-again'),
-    btnCopy: $('#btn-copy')
+    btnCopy: $('#btn-copy'),
+    enBox: $('#en-box'),
+    enPrompt: $('#en-prompt'),
+    viaTag: $('#via-tag'),
+    btnRetranslate: $('#btn-retranslate'),
+    btnEditPrompt: $('#btn-edit-prompt')
   };
 
   const state = {
@@ -44,6 +49,7 @@
     editStyle: 'keep',
     file: null,
     last: null,
+    lastArabic: '',
     busy: false,
     seed: () => Math.floor(Math.random() * 2147483000)
   };
@@ -158,10 +164,35 @@
     resetResultFrame();
 
     try {
-      setStatus(el.status, 'بنترجم برومبتك للإنجليزي…', 'busy');
-      const { text: english, translated, translateFailed } = await toEnglishPrompt(text);
-      if (translated) setStatus(el.status, 'اتترجم. بنولّد الصورة…', 'busy');
-      else if (translateFailed) setStatus(el.status, 'الترجمة وقعت، بنجرّب بالنص زي ما هو…', 'busy');
+      let english = '';
+      let via = '';
+
+      // لو المستخدم ظبّط البرومبت الإنجليزي بنفسه، ده المصدر
+      const editedOk = !el.enBox.classList.contains('is-hidden') &&
+                       state.lastArabic === text &&
+                       el.enPrompt.value.trim().length > 3;
+
+      if (editedOk) {
+        english = el.enPrompt.value.trim();
+        via = 'edited';
+        setStatus(el.status, 'بنولّد الصورة من البرومبت اللي عدّلته…', 'busy');
+      } else {
+        setStatus(el.status, 'بنحوّل كلامك لبرومبت إنجليزي دقيق…', 'busy');
+        const tr = await toEnglishPrompt(text);
+        english = tr.text;
+        via = tr.via;
+        el.enPrompt.value = english;
+        el.enBox.classList.remove('is-hidden');
+        state.lastArabic = text;
+        el.viaTag.textContent = tr.via === 'llm' ? 'من الموديل'
+          : tr.via === 'mymemory' ? 'ترجمة سريعة'
+          : tr.via === 'cache' ? 'محفوظة' : 'زي ما هو';
+        if (tr.translateFailed) {
+          setStatus(el.status, 'الترجمة وقعت، بنولّد بالنص زي ما هو…', 'busy');
+        } else {
+          setStatus(el.status, 'بنولّد الصورة…', 'busy');
+        }
+      }
 
       const finalPrompt = buildFinalPrompt(english, state.style);
       const result = await generateImage({
@@ -336,6 +367,26 @@
     }
   });
 
+
+  /* ---------- english prompt controls ---------- */
+  el.btnRetranslate.addEventListener('click', async () => {
+    const text = el.prompt.value.trim();
+    if (!text || state.busy) return;
+    try {
+      const cache = JSON.parse(localStorage.getItem('sawwarli_tr_v1') || '{}');
+      delete cache[text.trim().toLowerCase()];
+      localStorage.setItem('sawwarli_tr_v1', JSON.stringify(cache));
+    } catch (_) {}
+    state.lastArabic = '';
+    el.enBox.classList.add('is-hidden');
+    runGeneration();
+  });
+
+  el.btnEditPrompt.addEventListener('click', () => {
+    el.enBox.classList.remove('is-hidden');
+    el.enPrompt.focus();
+    el.enPrompt.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
 
   /* ---------- feedback ---------- */
   const FB = {

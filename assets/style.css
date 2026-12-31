@@ -110,7 +110,7 @@ textarea{
 textarea::placeholder{color:#6f7789}
 textarea:focus{outline:none}
 .prompt-foot{display:flex;justify-content:flex-start;padding:0 16px 10px}
-.counter{font-size:11.5px;color:#6f7789}
+.counter{font-size:11.5px;color:#6f7789;direction:ltr;unicode-bidi:isolate}
 
 /* ---------- examples ---------- */
 .examples{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
@@ -204,9 +204,9 @@ textarea:focus{outline:none}
     linear-gradient(100deg,rgba(255,255,255,.05) 8%,rgba(255,255,255,.12) 18%,rgba(255,255,255,.05) 33%);
   background-size:200% 100%;animation:shimmer 1.6s linear infinite;display:grid;place-items:center;min-height:180px;
 }
-.frame.is-ready{animation:none;background:#000}
+.frame.is-ready{animation:none;background:transparent}
 @keyframes shimmer{to{background-position:-200% 0}}
-.frame img{width:100%;height:auto;display:block;max-height:70dvh;object-fit:contain}
+.frame img{width:auto;max-width:100%;max-height:70dvh;display:block;border-radius:16px}
 .result-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
 .prompt-details{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
 .prompt-details summary{font-size:12.5px;color:var(--muted);cursor:pointer}

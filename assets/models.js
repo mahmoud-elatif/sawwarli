@@ -1,0 +1,296 @@
+/* ============================================================
+   صوّرلي — طبقة الموديلات
+   سلسلة موديلات مجانية مع fallback أوتوماتيك + ترجمة من المصري
+   ============================================================ */
+
+const SIZES = {
+  square: { label: 'مربع',    w: 1024, h: 1024, out: { w: 1080, h: 1080 } },
+  story:  { label: 'ستوري',   w: 768,  h: 1365, out: { w: 1080, h: 1920 } },
+  post:   { label: 'بوست',    w: 1024, h: 1280, out: { w: 1080, h: 1350 } }
+};
+
+const STYLE_WORDS = {
+  realistic: 'photorealistic photograph, natural lighting, sharp focus, high detail, 50mm lens',
+  cinematic: 'cinematic film still, dramatic lighting, rich contrast, shallow depth of field, color graded',
+  cartoon:   'clean cartoon illustration, bold outlines, flat vibrant colors, simple background',
+  '3d':      'high quality 3D render, soft studio lighting, glossy materials, subsurface scattering',
+  oil:       'oil painting on canvas, visible brush strokes, rich texture, classical palette',
+  keep:      ''
+};
+
+/* ---------- سلسلة الموديلات المجانية (بالترتيب) ---------- */
+const MODEL_CHAIN = [
+  {
+    id: 'flux-dev',
+    name: 'FLUX.1-dev',
+    kind: 'gradio',
+    space: 'black-forest-labs-flux-1-dev',
+    timeout: 75000,
+    build: (prompt, seed, w, h) => [prompt, seed, false, w, h, 3.5, 8]
+  },
+  {
+    id: 'flux-schnell',
+    name: 'FLUX.1-schnell',
+    kind: 'gradio',
+    space: 'black-forest-labs-flux-1-schnell',
+    timeout: 75000,
+    build: (prompt, seed, w, h) => [prompt, seed, false, w, h, 4]
+  },
+  {
+    id: 'pollinations',
+    name: 'Pollinations · sana',
+    kind: 'pollinations',
+    timeout: 70000
+  }
+];
+
+/* ---------- أدوات عامة ---------- */
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+function withTimeout(promise, ms, label) {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error('timeout:' + label)), ms);
+    promise.then(v => { clearTimeout(t); resolve(v); },
+                 e => { clearTimeout(t); reject(e); });
+  });
+}
+
+async function isValidImage(blob) {
+  if (!blob || blob.size < 4000) return false;
+  if (blob.type && !blob.type.startsWith('image/')) return false;
+  try {
+    const bmp = await createImageBitmap(blob);
+    const ok = bmp.width >= 128 && bmp.height >= 128;
+    bmp.close && bmp.close();
+    return ok;
+  } catch (_) {
+    return false;
+  }
+}
+
+/* ============================================================
+   الترجمة: مصري → إنجليزي
+   ١) MyMemory (مجاني، من غير مفتاح)
+   ٢) Pollinations text
+   ٣) النص زي ما هو
+   ============================================================ */
+
+async function translateChunk(text) {
+  const url = 'https://api.mymemory.translated.net/get?q=' +
+    encodeURIComponent(text) + '&langpair=ar|en';
+  const res = await withTimeout(fetch(url), 12000, 'translate');
+  if (!res.ok) throw new Error('translate_http_' + res.status);
+  const data = await res.json();
+  if (data.quotaFinished) throw new Error('translate_quota');
+  const out = (data.responseData && data.responseData.translatedText) || '';
+  if (!out || /MYMEMORY WARNING|QUERY LENGTH LIMIT/i.test(out)) throw new Error('translate_empty');
+  return out;
+}
+
+async function translateWithMyMemory(text) {
+  if (text.length <= 450) return await translateChunk(text);
+  const parts = text.match(/[^.!?،؛\n]{1,450}/g) || [text.slice(0, 450)];
+  const out = [];
+  for (const p of parts) out.push(await translateChunk(p.trim()));
+  return out.join(' ');
+}
+
+async function translateWithPollinations(text) {
+  const ask = 'Translate this Egyptian Arabic text into one English image prompt. ' +
+    'Answer with the English prompt only, no explanation, no quotes: ' + text;
+  const url = 'https://text.pollinations.ai/' + encodeURIComponent(ask);
+  const res = await withTimeout(fetch(url), 30000, 'translate2');
+  if (!res.ok) throw new Error('translate2_http_' + res.status);
+  let out = (await res.text()).trim();
+  out = out.replace(/^["'`]+|["'`]+$/g, '').split('\n')[0].trim();
+  if (!out || out.length < 3 || /[\u0600-\u06FF]/.test(out)) throw new Error('translate2_empty');
+  return out;
+}
+
+async function toEnglishPrompt(arabicText) {
+  const text = (arabicText || '').trim();
+  if (!text) throw new Error('empty_prompt');
+  // لو المستخدم كتب إنجليزي أصلاً، منترجمش
+  if (!/[\u0600-\u06FF]/.test(text)) return { text, translated: false };
+
+  try {
+    const t = await translateWithMyMemory(text);
+    return { text: t, translated: true };
+  } catch (e1) {
+    try {
+      const t = await translateWithPollinations(text);
+      return { text: t, translated: true };
+    } catch (e2) {
+      return { text, translated: false, translateFailed: true };
+    }
+  }
+}
+
+function buildFinalPrompt(englishPrompt, styleKey) {
+  const style = STYLE_WORDS[styleKey] || '';
+  const base = englishPrompt.trim().replace(/\s+/g, ' ');
+  const quality = 'highly detailed, well composed, no text, no watermark, no logo';
+  return [base, style, quality].filter(Boolean).join(', ');
+}
+
+/* ============================================================
+   Gradio Space call
+   ============================================================ */
+
+async function runGradioModel(model, prompt, seed, w, h, onStatus) {
+  const base = 'https://' + model.space + '.hf.space/gradio_api/call/infer';
+  const payload = { data: model.build(prompt, seed, w, h) };
+
+  const callRes = await withTimeout(
+    fetch(base, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    }),
+    20000, model.id + ':queue'
+  );
+  if (!callRes.ok) throw new Error(model.id + ':queue_http_' + callRes.status);
+  const { event_id: eventId } = await callRes.json();
+  if (!eventId) throw new Error(model.id + ':no_event');
+
+  if (onStatus) onStatus('بيولّد بـ ' + model.name + '…');
+
+  const streamRes = await withTimeout(
+    fetch(base + '/' + eventId),
+    model.timeout, model.id + ':run'
+  );
+  if (!streamRes.ok) throw new Error(model.id + ':stream_http_' + streamRes.status);
+
+  const text = await streamRes.text();
+  if (/event:\s*error/.test(text)) throw new Error(model.id + ':model_error');
+
+  let fileUrl = null;
+  for (const line of text.split('\n')) {
+    if (!line.startsWith('data:')) continue;
+    try {
+      const arr = JSON.parse(line.slice(5).trim());
+      const first = arr && arr[0];
+      if (first && typeof first === 'object' && first.url) fileUrl = first.url;
+    } catch (_) { /* سطر مش JSON */ }
+  }
+  if (!fileUrl) throw new Error(model.id + ':no_image');
+
+  const imgRes = await withTimeout(fetch(fileUrl), 30000, model.id + ':download');
+  if (!imgRes.ok) throw new Error(model.id + ':download_http_' + imgRes.status);
+  return await imgRes.blob();
+}
+
+/* ============================================================
+   Pollinations
+   ============================================================ */
+
+async function runPollinations(model, prompt, seed, w, h) {
+  const cap = 768;
+  const scale = Math.min(1, cap / Math.max(w, h));
+  const pw = Math.max(256, Math.round(w * scale / 8) * 8);
+  const ph = Math.max(256, Math.round(h * scale / 8) * 8);
+  const url = 'https://image.pollinations.ai/prompt/' + encodeURIComponent(prompt) +
+    `?width=${pw}&height=${ph}&seed=${seed}&model=sana&nologo=true&referrer=sawwarli`;
+
+  const res = await withTimeout(fetch(url), model.timeout, model.id);
+  if (!res.ok) {
+    if (res.status === 402) throw new Error(model.id + ':rate_limited');
+    throw new Error(model.id + ':http_' + res.status);
+  }
+  const blob = await res.blob();
+  if (!(blob.type || '').startsWith('image/')) throw new Error(model.id + ':not_image');
+  return blob;
+}
+
+/* ============================================================
+   الواجهة الرئيسية: جرّب كل موديل لحد ما واحد ينجح
+   ============================================================ */
+
+async function generateImage({ prompt, sizeKey, styleKey, seed, onStatus, onAttempt }) {
+  const size = SIZES[sizeKey] || SIZES.square;
+  const attempts = [];
+
+  for (const model of MODEL_CHAIN) {
+    if (onAttempt) onAttempt(model, attempts);
+    try {
+      const blob = model.kind === 'gradio'
+        ? await runGradioModel(model, prompt, seed, size.w, size.h, onStatus)
+        : await runPollinations(model, prompt, seed, size.w, size.h);
+
+      if (!(await isValidImage(blob))) throw new Error(model.id + ':bad_image');
+
+      attempts.push({ model: model.name, ok: true });
+      return { blob, model: model.name, modelId: model.id, attempts, size };
+    } catch (err) {
+      attempts.push({ model: model.name, ok: false, reason: String(err.message || err) });
+      // Pollinations لو قال rate limit، مش هنعيد المحاولة عليه
+      await sleep(250);
+    }
+  }
+
+  const err = new Error('all_models_failed');
+  err.attempts = attempts;
+  throw err;
+}
+
+/* تصدير للاستخدام في app.js */
+window.Sawwarli = {
+  SIZES, STYLE_WORDS, MODEL_CHAIN,
+  toEnglishPrompt, buildFinalPrompt, generateImage
+};
+
+/* ============================================================
+   وصف الصورة المرفوعة (اختياري)
+   لو مفيش كوتا، بيرجع نص فاضي والموقع يكمّل بطلب المستخدم لوحده
+   ============================================================ */
+
+const CAPTION_SPACES = [
+  { space: 'hysts/image-captioning-with-blip', fn: 'predict' },
+  { space: 'radames/Candle-BLIP-Image-Captioning', fn: 'caption_image' }
+];
+
+async function uploadToSpace(space, file) {
+  const fd = new FormData();
+  fd.append('files', file, file.name || 'photo.jpg');
+  const res = await withTimeout(
+    fetch('https://' + space.replace('/', '-').replace(/_/g, '-').toLowerCase() + '.hf.space/gradio_api/upload', {
+      method: 'POST', body: fd
+    }), 20000, 'upload');
+  if (!res.ok) throw new Error('upload_http_' + res.status);
+  const paths = await res.json();
+  if (!paths || !paths[0]) throw new Error('upload_empty');
+  return paths[0];
+}
+
+async function describeImage(file) {
+  for (const cfg of CAPTION_SPACES) {
+    try {
+      const sub = cfg.space.replace('/', '-').replace(/_/g, '-').toLowerCase();
+      const path = await uploadToSpace(cfg.space, file);
+      const callRes = await withTimeout(fetch(
+        'https://' + sub + '.hf.space/gradio_api/call/' + cfg.fn, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ data: [{ path }, ''] })
+        }), 20000, 'caption:queue');
+      if (!callRes.ok) continue;
+      const { event_id: eventId } = await callRes.json();
+      if (!eventId) continue;
+      const streamRes = await withTimeout(fetch(
+        'https://' + sub + '.hf.space/gradio_api/call/' + cfg.fn + '/' + eventId), 25000, 'caption:run');
+      const text = await streamRes.text();
+      if (/event:\s*error/.test(text)) continue;
+      for (const line of text.split('\n')) {
+        if (!line.startsWith('data:')) continue;
+        try {
+          const arr = JSON.parse(line.slice(5).trim());
+          const val = arr && arr[0];
+          if (typeof val === 'string' && val.length > 6) return val.trim();
+        } catch (_) {}
+      }
+    } catch (_) { /* جرّب اللي بعده */ }
+  }
+  return '';
+}
+
+window.Sawwarli.describeImage = describeImage;

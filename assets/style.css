@@ -248,3 +248,25 @@ textarea:focus{outline:none}
 @media (prefers-reduced-motion:reduce){
   *{animation:none !important;transition:none !important}
 }
+
+/* ---------- feedback modal ---------- */
+.modal{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:16px;
+  background:rgba(4,6,10,.72);backdrop-filter:blur(6px)}
+.modal-card{position:relative;width:min(520px,100%);max-height:88dvh;overflow:auto;
+  background:#12141d;border:1px solid rgba(255,255,255,.12);border-radius:20px;padding:22px;
+  box-shadow:0 30px 70px -30px #000}
+.modal-card h3{margin:0 0 6px;font-size:19px}
+.modal-sub{margin:0 0 14px;font-size:13px;color:var(--muted);line-height:1.6}
+.modal-close{position:absolute;top:10px;inset-inline-end:12px;width:34px;height:34px;border-radius:50%;
+  border:0;background:rgba(255,255,255,.07);color:#fff;font-size:20px;line-height:1;cursor:pointer}
+#fb-form textarea{width:100%;border:1px solid var(--line-strong);border-radius:14px;background:rgba(0,0,0,.35);
+  color:var(--text);font-family:inherit;font-size:15px;line-height:1.7;padding:12px 14px;min-height:104px;resize:vertical}
+#fb-form textarea:focus{outline:none;border-color:rgba(247,179,43,.55);box-shadow:0 0 0 4px rgba(247,179,43,.09)}
+.fb-row{display:flex;gap:10px;margin-top:10px;flex-wrap:wrap}
+.fb-row input{flex:1 1 150px;min-width:0;border:1px solid var(--line-strong);border-radius:12px;
+  background:rgba(0,0,0,.3);color:var(--text);font-family:inherit;font-size:14px;padding:11px 13px}
+.fb-row input:focus{outline:none;border-color:rgba(247,179,43,.5)}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
+.fb-status{font-size:13px;margin:10px 0 0;min-height:20px;color:var(--muted)}
+.fb-status.ok{color:#8fe3b0}
+.fb-status.err{color:#ff9d8a}

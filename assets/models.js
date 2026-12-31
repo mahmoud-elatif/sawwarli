@@ -78,7 +78,7 @@ async function isValidImage(blob) {
 async function translateChunk(text) {
   const url = 'https://api.mymemory.translated.net/get?q=' +
     encodeURIComponent(text) + '&langpair=ar|en';
-  const res = await withTimeout(fetch(url), 12000, 'translate');
+  const res = await withTimeout(fetch(url), 6000, 'translate');
   if (!res.ok) throw new Error('translate_http_' + res.status);
   const data = await res.json();
   if (data.quotaFinished) throw new Error('translate_quota');
@@ -99,7 +99,7 @@ async function translateWithPollinations(text) {
   const ask = 'Translate this Egyptian Arabic text into one English image prompt. ' +
     'Answer with the English prompt only, no explanation, no quotes: ' + text;
   const url = 'https://text.pollinations.ai/' + encodeURIComponent(ask);
-  const res = await withTimeout(fetch(url), 30000, 'translate2');
+  const res = await withTimeout(fetch(url), 8000, 'translate2');
   if (!res.ok) throw new Error('translate2_http_' + res.status);
   let out = (await res.text()).trim();
   out = out.replace(/^["'`]+|["'`]+$/g, '').split('\n')[0].trim();

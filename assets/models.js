@@ -10,12 +10,12 @@ const SIZES = {
 };
 
 const STYLE_WORDS = {
-  realistic: 'photorealistic photograph, natural lighting, sharp focus, high detail, 50mm lens',
-  cinematic: 'cinematic film still, dramatic lighting, rich contrast, shallow depth of field, color graded',
-  cartoon:   'clean cartoon illustration, bold outlines, flat vibrant colors, simple background',
-  '3d':      'high quality 3D render, soft studio lighting, glossy materials, subsurface scattering',
-  oil:       'oil painting on canvas, visible brush strokes, rich texture, classical palette',
-  keep:      ''
+  none:      '',
+  realistic: 'photorealistic photograph',
+  cinematic: 'cinematic film still',
+  cartoon:   'cartoon illustration',
+  '3d':      '3D render',
+  oil:       'oil painting'
 };
 
 /* ---------- سلسلة الموديلات المجانية (بالترتيب) ---------- */
@@ -80,7 +80,10 @@ const LLM_SYSTEM = [
   'Rules:',
   '- Keep EVERY detail the user mentioned: subjects, count, colors, clothes, place, time of day, mood, camera, style.',
   '- Never invent a different subject and never drop a detail.',
-  '- If the request is vague, add only neutral photographic detail (lighting, framing), not new objects.',
+  '- Never add camera, lens, lighting or quality words the user did not ask for.',
+  '- Keep the gender the Arabic implies. If the Arabic is gender-neutral, use neutral wording such as "people"; never invent a gender.',
+  '- If the request mentions a number of people, do not rely on the number alone: state the total, then place each person (for example "exactly three men: one in the foreground typing on a laptop, two behind him looking at a large monitor").',
+  '- If the request is vague, add only neutral framing, not new objects.',
   '- Output ONLY the English prompt, one or two sentences, no quotes, no labels, no explanation, no Arabic.'
 ].join(' ');
 
@@ -164,10 +167,15 @@ async function toEnglishPrompt(arabicText) {
 }
 
 function buildFinalPrompt(englishPrompt, styleKey) {
+  const base = (englishPrompt || '').trim().replace(/\s+/g, ' ');
   const style = STYLE_WORDS[styleKey] || '';
-  const base = englishPrompt.trim().replace(/\s+/g, ' ');
-  const quality = 'highly detailed, well composed, no text, no watermark, no logo';
-  return [base, style, quality].filter(Boolean).join(', ');
+  const parts = [base];
+  if (style && !base.toLowerCase().includes(style.toLowerCase())) parts.push(style);
+  // نضيف منع النص والعلامات بس، ولو المستخدم ما ذكرهمش بنفسه
+  if (!/\b(no text|without text|no watermark|no logo)\b/i.test(base)) {
+    parts.push('no text, no watermark, no logo');
+  }
+  return parts.join(', ');
 }
 
 /* ============================================================

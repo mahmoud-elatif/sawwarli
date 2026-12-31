@@ -146,6 +146,7 @@
       <button class="btn-primary btn-sm" id="btn-download">تحميل الصورة</button>
       <button class="btn-ghost" id="btn-again">صورة تانية</button>
       <button class="btn-ghost" id="btn-copy">انسخ البرومبت الإنجليزي</button>
+      <button class="btn-ghost" id="btn-feedback">قولنا رأيك</button>
     </div>
     <details class="prompt-details">
       <summary>البرومبت اللي اتبعت للموديل</summary>
@@ -167,9 +168,27 @@
 <footer class="site-foot">
   <div class="wrap foot-inner">
     <p>تم التطوير بواسطة <strong>Top Target Tech</strong> · <a href="tel:01004200795" dir="ltr">01004200795</a></p>
-    <p class="fine">الصور بتتولّد بموديلات مفتوحة مجانية. الاستخدام مسؤوليتك.</p>
+    <p class="fine">الصور بتتولّد بموديلات مفتوحة مجانية. الاستخدام مسؤوليتك. · <a href="#" id="link-feedback">قولنا رأيك</a></p>
   </div>
 </footer>
+
+<div class="modal is-hidden" id="fb-modal" role="dialog" aria-modal="true" aria-labelledby="fb-title">
+  <div class="modal-card">
+    <button class="modal-close" id="fb-close" aria-label="إغلاق">×</button>
+    <h3 id="fb-title">قولنا رأيك</h3>
+    <p class="modal-sub">رأيك في الصورة، أو اقتراحك لتعديل في الموقع. مش هيظهر على الموقع — بيتحفظ عندنا بس.</p>
+    <form id="fb-form">
+      <textarea id="fb-message" rows="4" maxlength="1200" placeholder="مثال: الصورة حلوة بس عايز الخلفية أوضح، أو: يا ريت يبقى فيه مقاس 16:9" required></textarea>
+      <div class="fb-row">
+        <input type="text" id="fb-name" maxlength="80" placeholder="اسمك (اختياري)" />
+        <input type="tel" id="fb-phone" maxlength="30" placeholder="رقمك (اختياري)" dir="ltr" />
+      </div>
+      <input type="text" id="fb-hp" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true" />
+      <button class="btn-primary btn-sm" type="submit" id="fb-send">ابعت الملاحظة</button>
+      <p class="fb-status" id="fb-status" role="status" aria-live="polite"></p>
+    </form>
+  </div>
+</div>
 
 <script src="assets/models.js"></script>
 <script src="assets/app.js"></script>

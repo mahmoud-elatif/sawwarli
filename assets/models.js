@@ -69,11 +69,40 @@ async function isValidImage(blob) {
 }
 
 /* ============================================================
-   الترجمة: مصري → إنجليزي
-   ١) MyMemory (مجاني، من غير مفتاح)
-   ٢) Pollinations text
+   الترجمة: مصري → برومبت إنجليزي دقيق
+   ١) موديل لغوي مجاني (Pollinations text) — بيفهم المصري ويحافظ على التفاصيل
+   ٢) MyMemory (ترجمة حرفية سريعة) — لو الموديل وقع
    ٣) النص زي ما هو
    ============================================================ */
+
+const LLM_SYSTEM = [
+  'You convert Egyptian colloquial Arabic requests into ONE English prompt for an image generation model.',
+  'Rules:',
+  '- Keep EVERY detail the user mentioned: subjects, count, colors, clothes, place, time of day, mood, camera, style.',
+  '- Never invent a different subject and never drop a detail.',
+  '- If the request is vague, add only neutral photographic detail (lighting, framing), not new objects.',
+  '- Output ONLY the English prompt, one or two sentences, no quotes, no labels, no explanation, no Arabic.'
+].join(' ');
+
+function cleanLLMOutput(raw) {
+  let out = (raw || '').trim();
+  out = out.split(/\n\s*\n/)[0];                 // أول فقرة بس
+  out = out.replace(/^(here('| i)s|sure|prompt:|english prompt:)\s*/i, '');
+  out = out.replace(/^["'`]+|["'`]+$/g, '').trim();
+  out = out.replace(/\s+/g, ' ');
+  return out;
+}
+
+async function translateWithLLM(text) {
+  const url = 'https://text.pollinations.ai/' + encodeURIComponent(text) +
+    '?model=openai&system=' + encodeURIComponent(LLM_SYSTEM);
+  const res = await withTimeout(fetch(url), 9000, 'llm');
+  if (!res.ok) throw new Error('llm_http_' + res.status);
+  const out = cleanLLMOutput(await res.text());
+  if (!out || out.length < 8 || /[\u0600-\u06FF]/.test(out)) throw new Error('llm_bad');
+  if (/FREE_LIMIT|rate limit|Too Many Requests/i.test(out)) throw new Error('llm_limit');
+  return out;
+}
 
 async function translateChunk(text) {
   const url = 'https://api.mymemory.translated.net/get?q=' +
@@ -95,33 +124,41 @@ async function translateWithMyMemory(text) {
   return out.join(' ');
 }
 
-async function translateWithPollinations(text) {
-  const ask = 'Translate this Egyptian Arabic text into one English image prompt. ' +
-    'Answer with the English prompt only, no explanation, no quotes: ' + text;
-  const url = 'https://text.pollinations.ai/' + encodeURIComponent(ask);
-  const res = await withTimeout(fetch(url), 8000, 'translate2');
-  if (!res.ok) throw new Error('translate2_http_' + res.status);
-  let out = (await res.text()).trim();
-  out = out.replace(/^["'`]+|["'`]+$/g, '').split('\n')[0].trim();
-  if (!out || out.length < 3 || /[\u0600-\u06FF]/.test(out)) throw new Error('translate2_empty');
-  return out;
+/* كاش محلي: نفس الطلب مايتترجمش مرتين */
+const TR_CACHE_KEY = 'sawwarli_tr_v1';
+
+function readCache() {
+  try { return JSON.parse(localStorage.getItem(TR_CACHE_KEY) || '{}'); } catch (_) { return {}; }
 }
+function writeCache(map) {
+  try {
+    const keys = Object.keys(map);
+    if (keys.length > 60) keys.slice(0, keys.length - 60).forEach((k) => delete map[k]);
+    localStorage.setItem(TR_CACHE_KEY, JSON.stringify(map));
+  } catch (_) {}
+}
+function cacheKey(text) { return text.trim().toLowerCase(); }
 
 async function toEnglishPrompt(arabicText) {
   const text = (arabicText || '').trim();
   if (!text) throw new Error('empty_prompt');
-  // لو المستخدم كتب إنجليزي أصلاً، منترجمش
-  if (!/[\u0600-\u06FF]/.test(text)) return { text, translated: false };
+  if (!/[\u0600-\u06FF]/.test(text)) return { text, translated: false, via: 'none' };
+
+  const cache = readCache();
+  const hit = cache[cacheKey(text)];
+  if (hit) return { text: hit, translated: true, via: 'cache' };
 
   try {
-    const t = await translateWithMyMemory(text);
-    return { text: t, translated: true };
+    const t = await translateWithLLM(text);
+    cache[cacheKey(text)] = t; writeCache(cache);
+    return { text: t, translated: true, via: 'llm' };
   } catch (e1) {
     try {
-      const t = await translateWithPollinations(text);
-      return { text: t, translated: true };
+      const t = await translateWithMyMemory(text);
+      cache[cacheKey(text)] = t; writeCache(cache);
+      return { text: t, translated: true, via: 'mymemory' };
     } catch (e2) {
-      return { text, translated: false, translateFailed: true };
+      return { text, translated: false, via: 'none', translateFailed: true };
     }
   }
 }

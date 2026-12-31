@@ -45,7 +45,7 @@
 
   const state = {
     size: 'square',
-    style: 'realistic',
+    style: 'none',
     editStyle: 'keep',
     file: null,
     last: null,

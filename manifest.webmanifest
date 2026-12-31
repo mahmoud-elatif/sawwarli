@@ -1,0 +1,10 @@
+{
+  "name": "صوّرلي — صور بالعامية المصرية",
+  "short_name": "صوّرلي",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#080a10",
+  "theme_color": "#080a10",
+  "dir": "rtl",
+  "lang": "ar"
+}

@@ -336,4 +336,93 @@
     }
   });
 
+
+  /* ---------- feedback ---------- */
+  const FB = {
+    url: 'https://docs.google.com/forms/d/e/1FAIpQLSdNa2hLKK7e43xDaVec2FCIwpwgdaVSZIbdV5OS5eCMjiiUhQ/formResponse',
+    entry: 'entry.1526393231',
+    cooldownMs: 60 * 1000,
+    key: 'sawwarli_fb_ts'
+  };
+
+  const fbModal = document.getElementById('fb-modal');
+  const fbForm = document.getElementById('fb-form');
+  const fbMessage = document.getElementById('fb-message');
+  const fbName = document.getElementById('fb-name');
+  const fbPhone = document.getElementById('fb-phone');
+  const fbHp = document.getElementById('fb-hp');
+  const fbStatus = document.getElementById('fb-status');
+  const fbSend = document.getElementById('fb-send');
+
+  function openFeedback() {
+    fbModal.classList.remove('is-hidden');
+    fbStatus.textContent = '';
+    fbStatus.className = 'fb-status';
+    setTimeout(() => fbMessage.focus(), 50);
+  }
+  function closeFeedback() {
+    fbModal.classList.add('is-hidden');
+  }
+
+  ['btn-feedback', 'link-feedback'].forEach((id) => {
+    const el2 = document.getElementById(id);
+    if (el2) el2.addEventListener('click', (e) => { e.preventDefault(); openFeedback(); });
+  });
+  document.getElementById('fb-close').addEventListener('click', closeFeedback);
+  fbModal.addEventListener('click', (e) => { if (e.target === fbModal) closeFeedback(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeFeedback(); });
+
+  fbForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (fbHp.value) return; // بوت
+
+    const msg = fbMessage.value.trim();
+    if (msg.length < 3) {
+      fbStatus.textContent = 'اكتب رأيك الأول 🙂';
+      fbStatus.className = 'fb-status err';
+      return;
+    }
+
+    const last = Number(localStorage.getItem(FB.key) || 0);
+    const now = Date.now();
+    if (now - last < FB.cooldownMs) {
+      const wait = Math.ceil((FB.cooldownMs - (now - last)) / 1000);
+      fbStatus.textContent = 'استنى ' + wait + ' ثانية قبل ما تبعت تاني.';
+      fbStatus.className = 'fb-status err';
+      return;
+    }
+
+    let body = msg;
+    const nm = fbName.value.trim();
+    const ph = fbPhone.value.trim();
+    if (nm) body += '\n— الاسم: ' + nm;
+    if (ph) body += '\n— الرقم: ' + ph;
+    body += '\n— الصفحة: ' + location.origin + location.pathname;
+
+    const data = new URLSearchParams();
+    data.append(FB.entry, body);
+    data.append('fvv', '1');
+    data.append('pageHistory', '0');
+
+    fbSend.disabled = true;
+    fbStatus.textContent = 'بنبعت…';
+    fbStatus.className = 'fb-status';
+
+    try {
+      await fetch(FB.url, { method: 'POST', mode: 'no-cors', body: data });
+      localStorage.setItem(FB.key, String(Date.now()));
+      fbMessage.value = '';
+      fbName.value = '';
+      fbPhone.value = '';
+      fbStatus.textContent = 'شكرًا! وصلتنا ملاحظتك ✓';
+      fbStatus.className = 'fb-status ok';
+      setTimeout(closeFeedback, 1800);
+    } catch (err) {
+      fbStatus.textContent = 'مقدرناش نبعت دلوقتي. جرّب تاني بعد شوية.';
+      fbStatus.className = 'fb-status err';
+    } finally {
+      fbSend.disabled = false;
+    }
+  });
+
 })();

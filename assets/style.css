@@ -200,13 +200,17 @@ textarea:focus{outline:none}
   border:1px solid rgba(143,227,176,.28);padding:4px 10px;border-radius:999px;white-space:nowrap;
 }
 .frame{
+  --ratio:1; --ar:1/1;
+  width:min(100%, calc(72dvh * var(--ratio)));
+  aspect-ratio:var(--ar);
+  margin-inline:auto;
   position:relative;border-radius:16px;overflow:hidden;background:
     linear-gradient(100deg,rgba(255,255,255,.05) 8%,rgba(255,255,255,.12) 18%,rgba(255,255,255,.05) 33%);
   background-size:200% 100%;animation:shimmer 1.6s linear infinite;display:grid;place-items:center;min-height:180px;
 }
 .frame.is-ready{animation:none;background:transparent}
 @keyframes shimmer{to{background-position:-200% 0}}
-.frame img{width:auto;max-width:100%;max-height:70dvh;display:block;border-radius:16px}
+.frame img{width:100%;height:100%;object-fit:cover;display:block;border-radius:16px}
 .result-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
 .prompt-details{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
 .prompt-details summary{font-size:12.5px;color:var(--muted);cursor:pointer}

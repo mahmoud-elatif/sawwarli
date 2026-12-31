@@ -270,3 +270,22 @@ textarea:focus{outline:none}
 .fb-status{font-size:13px;margin:10px 0 0;min-height:20px;color:var(--muted)}
 .fb-status.ok{color:#8fe3b0}
 .fb-status.err{color:#ff9d8a}
+
+/* ---------- english prompt review ---------- */
+.en-box{margin-top:14px;border:1px solid rgba(247,179,43,.3);border-radius:16px;
+  background:rgba(247,179,43,.05);padding:12px 14px}
+.en-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px;flex-wrap:wrap}
+.en-head .field-label{margin:0}
+.via-tag{font-size:11px;font-weight:700;color:#ffd79a;background:rgba(247,179,43,.12);
+  border:1px solid rgba(247,179,43,.3);padding:3px 9px;border-radius:999px;white-space:nowrap}
+#en-prompt{width:100%;border:1px solid var(--line-strong);border-radius:12px;background:rgba(0,0,0,.35);
+  color:#dfe5ee;font-family:inherit;font-size:14px;line-height:1.6;padding:10px 12px;min-height:74px;resize:vertical;
+  text-align:left;direction:ltr}
+#en-prompt:focus{outline:none;border-color:rgba(247,179,43,.55)}
+.en-actions{display:flex;justify-content:flex-start;margin-top:8px}
+.en-actions .btn-ghost{padding:8px 14px;font-size:12.5px;border-radius:11px}
+.pd-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px;flex-wrap:wrap}
+.pd-head span{font-size:12.5px;color:var(--muted);font-weight:700}
+.link-btn{background:none;border:0;color:var(--amber);font-family:inherit;font-size:12.5px;
+  font-weight:700;cursor:pointer;padding:0;text-decoration:underline}
+.prompt-details p{margin:0}
